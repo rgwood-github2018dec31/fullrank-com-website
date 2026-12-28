@@ -323,28 +323,53 @@
 
   </div>
   <script>
-    function handleSubmit(e) {
+    const SUBMIT_TIMEOUT_MS = 15000;
+
+    async function handleSubmit(e) {
       e.preventDefault();
       const form = e.target;
       const btn = document.getElementById('submit-btn');
       const confirm = document.getElementById('confirm-msg');
       btn.textContent = 'Sending…';
       btn.disabled = true;
-      fetch('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(new FormData(form)).toString()
-      })
-      .then(() => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS);
+      try {
+        const response = await fetch('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(new FormData(form)).toString(),
+          signal: controller.signal
+        });
+        const responseBody = await response.text();
+        if (!response.ok) {
+          const error = new Error(`HTTP ${response.status} ${response.statusText}`);
+          error.status = response.status;
+          error.statusText = response.statusText;
+          error.responseBody = responseBody;
+          throw error;
+        }
         btn.textContent = 'Sent ✓';
         confirm.style.display = 'block';
         form.reset();
-      })
-      .catch(() => {
+      } catch (error) {
+        console.error('Contact form submission failed', {
+          method: 'POST',
+          url: '/',
+          formName: form.getAttribute('name'),
+          status: error.status ?? null,
+          statusText: error.statusText ?? null,
+          responseBody: error.responseBody ?? null,
+          error: error.message || String(error)
+        }, error);
         btn.textContent = 'Send message';
         btn.disabled = false;
-        alert('Something went wrong — please try again.');
-      });
+        alert(error.name === 'AbortError'
+          ? 'The message timed out — please try again.'
+          : 'Something went wrong — please try again.');
+      } finally {
+        clearTimeout(timeoutId);
+      }
     }
   </script>
 </body>
